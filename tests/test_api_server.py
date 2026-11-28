@@ -1,5 +1,6 @@
 import asyncio
 import json
+import signal
 import sqlite3
 from contextlib import aclosing, closing
 from unittest.mock import AsyncMock, patch
@@ -10,9 +11,9 @@ from click.testing import CliRunner
 from httpx import ASGITransport, AsyncClient
 
 from txline.api.server import cli as server_cli
-from txline.api.server import create_app, stream_events
+from txline.api.server import GRACEFUL_SHUTDOWN_SECONDS, create_app, stream_events
 from txline.exceptions import TxLineStreamError
-from txline.ingest import Ingester, UpstreamCredentials
+from txline.ingest import Ingester, UpstreamCredentials, run_until_sigterm
 from txline.ingest import cli as ingest_cli
 from txline.models import Fixture, Heartbeat, OddsUpdate, ScoreUpdate, TokenCredentials
 from txline.store import REPLAY_LIMIT, FeedStore
@@ -210,6 +211,7 @@ def test_only_ingester_cli_requires_credentials(tmp_path):
         result = runner.invoke(server_cli, ["--database", str(tmp_path / "dashboard.sqlite3")])
     assert result.exit_code == 0
     run.assert_called_once()
+    assert run.call_args.kwargs["timeout_graceful_shutdown"] == GRACEFUL_SHUTDOWN_SECONDS
 
 
 async def test_single_ingester_supplies_multiple_dashboard_connections(tmp_path):
@@ -345,3 +347,29 @@ async def test_fixtures_fall_back_to_last_good_snapshot_during_sqlite_lock(store
     assert first.status_code == locked.status_code == recovered.status_code == 200
     assert locked.content == first.content
     assert recovered.json()[0]["Participant1"] == "Updated team"
+
+
+async def test_ingester_cancels_and_cleans_up_on_sigterm(ingester):
+    running = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def collect():
+        try:
+            running.set()
+            await asyncio.Future()
+        finally:
+            stopped.set()
+
+    with (
+        patch.object(ingester, "run", collect),
+        patch("txline.ingest.signal.signal", return_value=signal.SIG_DFL) as register,
+    ):
+        task = asyncio.create_task(run_until_sigterm(ingester))
+        await asyncio.wait_for(running.wait(), timeout=2)
+        signum, handler = register.call_args.args
+        assert signum == signal.SIGTERM
+        handler(signum, None)
+        await asyncio.wait_for(task, timeout=2)
+
+    assert stopped.is_set()
+    assert register.call_args.args == (signal.SIGTERM, signal.SIG_DFL)

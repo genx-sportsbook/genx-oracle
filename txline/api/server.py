@@ -22,6 +22,7 @@ FIXTURE_RETRY_SECONDS = 5
 POLL_INTERVAL = 1
 HEARTBEAT_INTERVAL = 10
 FEED_STALE_AFTER = 75
+GRACEFUL_SHUTDOWN_SECONDS = 5
 
 
 def parse_cursor(value: str) -> tuple[str, int] | None:
@@ -139,7 +140,10 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
 @click.option("--port", default=8000, show_default=True)
 def cli(database: Path, host: str, port: int) -> None:
     """Serve the TxLINE dashboard without opening upstream connections."""
-    uvicorn.run(create_app(database), host=host, port=port)
+    uvicorn.run(
+        create_app(database), host=host, port=port,
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
+    )
 
 
 if __name__ == "__main__":

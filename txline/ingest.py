@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import signal
 import sqlite3
 import time
 from collections.abc import Callable
@@ -217,6 +218,27 @@ class Ingester:
                 tasks.create_task(self._feed_loop("scores", stream_scores, ready))
 
 
+async def run_until_sigterm(ingester: Ingester) -> None:
+    loop = asyncio.get_running_loop()
+    task = asyncio.create_task(ingester.run())
+    stopping = False
+
+    def stop() -> None:
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            task.cancel()
+
+    previous_handler = signal.signal(signal.SIGTERM, lambda *_: loop.call_soon_threadsafe(stop))
+    try:
+        await task
+    except asyncio.CancelledError:
+        if not stopping:
+            raise
+    finally:
+        signal.signal(signal.SIGTERM, previous_handler)
+
+
 @click.command()
 @click.option("--credentials", default=DEFAULT_CREDS, type=click.Path(path_type=Path),
               show_default=True)
@@ -231,7 +253,8 @@ def cli(credentials: Path, database: Path) -> None:
             f"No credentials at {credentials}. Run `txline-subscribe` first."
         )
     try:
-        asyncio.run(Ingester(FeedStore(database), UpstreamCredentials(creds, credentials)).run())
+        ingester = Ingester(FeedStore(database), UpstreamCredentials(creds, credentials))
+        asyncio.run(run_until_sigterm(ingester))
     except KeyboardInterrupt:
         pass
 

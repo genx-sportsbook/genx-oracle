@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## [1.2.2] - 2026-11-28
+
+### Fixed
+
+- Shut down the TxLINE ingester cleanly on SIGTERM.
+- Allow the web server up to five seconds to drain active connections and
+  set a 15-second pod termination grace period for Helm deployments.
+
 ## [1.2.1] - 2026-11-28
 
 ### Fixed
