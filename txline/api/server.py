@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import sqlite3
 import time
 from collections.abc import AsyncIterator
@@ -16,6 +17,8 @@ from sse_starlette.sse import EventSourceResponse
 
 from txline.store import DEFAULT_DATABASE, FIXTURES_CACHE_TTL, FeedStore
 
+logger = logging.getLogger(__name__)
+FIXTURE_RETRY_SECONDS = 5
 POLL_INTERVAL = 1
 HEARTBEAT_INTERVAL = 10
 FEED_STALE_AFTER = 75
@@ -66,6 +69,8 @@ async def stream_events(
 
 def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
     store = FeedStore(database)
+    last_snapshot: tuple[float, bytes] | None = None
+    snapshot_error: str | None = None
     app = FastAPI(title="TxLINE Dashboard")
     app.add_middleware(
         CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"],
@@ -78,11 +83,19 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
         return response
 
     async def read_snapshot():
+        nonlocal last_snapshot, snapshot_error
         try:
-            return await asyncio.to_thread(store.snapshot)
-        except sqlite3.OperationalError:
-            # The ingester may still be initializing the database during startup.
-            return None
+            snapshot = await asyncio.to_thread(store.snapshot)
+        except sqlite3.OperationalError as exc:
+            error = str(exc)
+            if error != snapshot_error:
+                logger.warning("Could not read the SQLite fixture snapshot: %s", error)
+                snapshot_error = error
+            return last_snapshot
+        snapshot_error = None
+        if snapshot is not None and (last_snapshot is None or snapshot[0] >= last_snapshot[0]):
+            last_snapshot = snapshot
+        return last_snapshot
 
     @app.get("/healthz")
     async def healthz():
@@ -97,6 +110,7 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
             return Response(
                 content=b'{"detail":"fixture snapshot unavailable"}',
                 media_type="application/json", status_code=503,
+                headers={"Retry-After": str(FIXTURE_RETRY_SECONDS)},
             )
         return Response(content=snapshot[1], media_type="application/json")
 

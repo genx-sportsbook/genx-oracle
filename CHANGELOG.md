@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here.
 
+## [1.2.1] - 2026-11-28
+
+### Fixed
+
+- Serialize ingester writes and retry temporary SQLite locks without dropping
+  the pending update. Keep serving the last good fixture snapshot if a read
+  fails, and retry the initial dashboard request sooner.
+- Expire stale live and halftime badges and remove fixtures after their
+  kickoff window. Display full time when the scores feed confirms it.
+- Explicitly clear rolling-update settings when rendering the Helm
+  Deployment with the Recreate strategy.
+
+### Changed
+
+- Show up to six fixtures initially in a grid of up to two cards per row.
+
 ## [1.2.0] - 2026-11-28
 
 ### Added

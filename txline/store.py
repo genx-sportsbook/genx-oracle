@@ -4,14 +4,17 @@ import json
 import sqlite3
 import time
 from collections import defaultdict
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from hashlib import sha256
 from pathlib import Path
+from threading import Lock
 from uuid import uuid4
 
 from txline.models import Fixture, OddsUpdate, ScoreUpdate
 
 DEFAULT_DATABASE = Path("txline.sqlite3")
+SQLITE_BUSY_TIMEOUT = 5
 FIXTURES_CACHE_TTL = 300
 REPLAY_LIMIT = 50
 ENGLISH_PREMIER_LEAGUE_ID = 8
@@ -52,18 +55,28 @@ def event_values(
 class FeedStore:
     def __init__(self, path: Path):
         self.path = path
+        self._writer_lock = Lock()
 
     def _connect(self, *, read_only: bool = False) -> sqlite3.Connection:
         if read_only:
-            return sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True)
-        return sqlite3.connect(self.path)
+            return sqlite3.connect(
+                f"{self.path.resolve().as_uri()}?mode=ro", uri=True, timeout=SQLITE_BUSY_TIMEOUT,
+            )
+        return sqlite3.connect(self.path, timeout=SQLITE_BUSY_TIMEOUT)
+
+    @contextmanager
+    def _writer(self) -> Iterator[sqlite3.Connection]:
+        # Fixture refresh, odds, scores, and backfill share one local writer.
+        with self._writer_lock, closing(self._connect()) as db, db:
+            yield db
 
     def initialize(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(self._connect()) as db, db:
-            db.execute("PRAGMA journal_mode=WAL")
+        with self._writer() as db:
+            if db.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+                db.execute("PRAGMA journal_mode=WAL").fetchone()
             db.executescript("""
-                BEGIN;
+                BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS metadata (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
@@ -103,7 +116,7 @@ class FeedStore:
             [{key: getattr(f, key) for key in FIXTURE_FIELDS} for f in fixtures],
             separators=(",", ":"),
         ).encode()
-        with closing(self._connect()) as db, db:
+        with self._writer() as db:
             db.execute("DELETE FROM fixtures")
             db.executemany("INSERT INTO fixtures VALUES (?)", ((fid,) for fid in ids))
             db.execute("REPLACE INTO snapshot VALUES (1, ?, ?)", (time.time(), body))
@@ -112,7 +125,7 @@ class FeedStore:
         return ids
 
     def trim_history(self) -> None:
-        with closing(self._connect()) as db, db:
+        with self._writer() as db:
             self._trim_history(db)
 
     @staticmethod
@@ -162,7 +175,7 @@ class FeedStore:
             # Transport sequence numbers change on reconnect. Preserve changed event data.
             content = event.model_dump_json(exclude={"connectionId", "seq"})
             key = sha256(content.encode()).hexdigest()
-        with closing(self._connect()) as db, db:
+        with self._writer() as db:
             db.execute(INSERT_EVENT, event_values(event, feed, fid, market, key, has_value))
 
     def append_odds_history(self, fixture_id: int, events: list[OddsUpdate]) -> int:
@@ -184,7 +197,7 @@ class FeedStore:
         if not rows:
             return 0
 
-        with closing(self._connect()) as db, db:
+        with self._writer() as db:
             db.executemany(INSERT_EVENT, (
                 event_values(event, "odds", fixture_id, market, event.MessageId,
                              bool(event.Prices), archived=True)
@@ -195,7 +208,7 @@ class FeedStore:
         return inserted
 
     def set_feed_status(self, feed: str, status: str) -> None:
-        with closing(self._connect()) as db, db:
+        with self._writer() as db:
             db.execute("REPLACE INTO feeds VALUES (?, ?, ?)", (feed, status, time.time()))
 
     def read_feed(

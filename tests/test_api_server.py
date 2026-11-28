@@ -1,6 +1,7 @@
 import asyncio
 import json
-from contextlib import aclosing
+import sqlite3
+from contextlib import aclosing, closing
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -288,3 +289,59 @@ async def test_backfill_merges_with_live_odds_and_keeps_recent_market_history(st
     assert all(update["archived"] for update in updates[1:])
     assert updates[1]["MessageId"] == "old-3"
     assert updates[-1]["MessageId"] == "half"
+
+
+async def test_backfill_waits_for_a_locked_database(store, ingester, monkeypatch, caplog):
+    monkeypatch.setattr("txline.store.SQLITE_BUSY_TIMEOUT", 0.01)
+    monkeypatch.setattr("txline.ingest.SQLITE_RETRY_DELAY", 0.01)
+    requests = 0
+
+    def upstream(request):
+        nonlocal requests
+        requests += 1
+        return httpx.Response(200, json=[ODDS.model_dump()])
+
+    async def wait_for_retry():
+        while "SQLite is locked during append_odds_history" not in caplog.text:
+            await asyncio.sleep(0.01)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as client:
+        with closing(sqlite3.connect(store.path)) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            task = asyncio.create_task(ingester.backfill_odds(client, FIXTURE.FixtureId))
+            try:
+                await asyncio.wait_for(wait_for_retry(), timeout=3)
+                assert not task.done()
+                writer.rollback()
+                assert await asyncio.wait_for(task, timeout=3) == 1
+            finally:
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+    assert requests == 1
+    _, rows, _ = store.read_feed("odds", FIXTURE.FixtureId, None)
+    assert len(rows) == 1
+    assert json.loads(rows[0][1])["MessageId"] == ODDS.MessageId
+
+
+async def test_fixtures_fall_back_to_last_good_snapshot_during_sqlite_lock(store):
+    snapshot = store.snapshot()
+    store.replace_fixtures([FIXTURE.model_copy(update={"Participant1": "Updated team"})])
+    refreshed = store.snapshot()
+
+    app = create_app(store.path)
+    with patch.object(FeedStore, "snapshot", side_effect=[
+        None, snapshot, sqlite3.OperationalError("database is locked"), refreshed,
+    ]):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            starting = await client.get("/fixtures")
+            assert starting.status_code == 503
+            assert starting.headers["Retry-After"] == "5"
+            first = await client.get("/fixtures")
+            locked = await client.get("/fixtures")
+            recovered = await client.get("/fixtures")
+
+    assert first.status_code == locked.status_code == recovered.status_code == 200
+    assert locked.content == first.content
+    assert recovered.json()[0]["Participant1"] == "Updated team"

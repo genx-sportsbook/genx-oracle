@@ -94,6 +94,16 @@ storage that supports local SQLite WAL file locking. If installing this chart
 from source before its first release, set `image.tag` to an image built from
 the same source revision.
 
+When upgrading an existing Deployment to the SQLite chart, Kubernetes can
+retain the old rolling-update settings. If reconciliation reports
+`spec.strategy.rollingUpdate: Forbidden`, change the strategy and clear its
+old settings in the same patch, then retry reconciliation:
+
+```bash
+kubectl -n <namespace> patch deployment <deployment-name> --type=merge \
+  -p '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}'
+```
+
 See `CLAUDE.md` for the Helm chart reference and release process.
 
 ## Development

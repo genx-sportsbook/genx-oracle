@@ -109,16 +109,19 @@ const GAME_STATE_BY_ID = {
 }
 
 const GAME_STATE_BY_CODE = {
-  NS: 'Not Started', H1: '1st Half', HT: 'Half Time', H2: '2nd Half', F: 'Finished',
+  NS: 'Not Started', LIVE: 'In Running', H1: '1st Half', HT: 'Half Time', H2: '2nd Half', F: 'Finished',
   WET: 'Waiting for Extra Time', ET1: 'Extra Time 1st Half', HTET: 'Extra Time Half Time',
   ET2: 'Extra Time 2nd Half', FET: 'Finished (Extra Time)', WPE: 'Waiting for Penalties',
   PE: 'Penalty Shootout', FPE: 'Finished (Penalties)', I: 'Interrupted', A: 'Abandoned',
   C: 'Cancelled', TXCC: 'Coverage Cancelled', TXCS: 'Coverage Suspended', P: 'Postponed',
 }
 
+const EXTENDED_LIVE_STATES = new Set([
+  'Waiting for Extra Time', 'Extra Time 1st Half', 'Extra Time Half Time',
+  'Extra Time 2nd Half', 'Waiting for Penalties', 'Penalty Shootout',
+])
 const LIVE_STATES = new Set([
-  '1st Half', 'Half Time', '2nd Half', 'Waiting for Extra Time', 'Extra Time 1st Half',
-  'Extra Time Half Time', 'Extra Time 2nd Half', 'Waiting for Penalties', 'Penalty Shootout',
+  'In Running', '1st Half', 'Half Time', '2nd Half', ...EXTENDED_LIVE_STATES,
 ])
 
 // Fixture.GameState (numeric, from /fixtures) or ScoreUpdate.gameState (short
@@ -126,7 +129,7 @@ const LIVE_STATES = new Set([
 function gameStateLabel(value) {
   if (value === null || value === undefined) return null
   if (typeof value === 'number') return GAME_STATE_BY_ID[value] || `Unknown (${value})`
-  return GAME_STATE_BY_CODE[value] || value
+  return GAME_STATE_BY_CODE[String(value).toUpperCase()] || value
 }
 
 // Compact badge text — the full label ("Not Started", "Extra Time 1st Half")
@@ -140,7 +143,7 @@ const GAME_STATE_SHORT_BY_ID = {
   15: 'ABAN', 16: 'CANC', 17: 'CANC', 18: 'SUSP', 19: 'POSTP',
 }
 const GAME_STATE_SHORT_BY_CODE = {
-  NS: 'NS', H1: '1H', HT: 'HT', H2: '2H', F: 'FT',
+  NS: 'NS', LIVE: 'Live', H1: '1H', HT: 'HT', H2: '2H', F: 'FT',
   WET: 'WAIT-ET', ET1: 'ET1', HTET: 'ET-HT', ET2: 'ET2', FET: 'ET-FT',
   WPE: 'WAIT-PEN', PE: 'PEN', FPE: 'PEN-FT', I: 'INT', A: 'ABAN',
   C: 'CANC', TXCC: 'CANC', TXCS: 'SUSP', P: 'POSTP',
@@ -149,7 +152,7 @@ const GAME_STATE_SHORT_BY_CODE = {
 function gameStateShort(value) {
   if (value === null || value === undefined) return null
   if (typeof value === 'number') return GAME_STATE_SHORT_BY_ID[value] || `#${value}`
-  return GAME_STATE_SHORT_BY_CODE[value] || value
+  return GAME_STATE_SHORT_BY_CODE[String(value).toUpperCase()] || value
 }
 
 function pick(obj, ...keys) {
@@ -355,8 +358,9 @@ let searchQuery = ''          // '' = no filter; lowercased substring matched ag
 
 const fixtureCards = document.getElementById('fixtureCards')
 let fixtureSnapshotLoaded = false
+let fixtureSnapshotUnavailable = false
 let lastFixtureHtml = ''
-const FIXTURE_PAGE_SIZE = 9
+const FIXTURE_PAGE_SIZE = 6
 let fixtureDisplayLimit = FIXTURE_PAGE_SIZE
 const fixtureSearchInput = document.getElementById('fixtureSearch')
 const fixtureCountEl = document.getElementById('fixtureCount')
@@ -378,8 +382,11 @@ function ensureFixture(fid) {
       eventsExpanded: false,
       oddsTs: null,
       scoreState: null,
+      scoreStateAt: null,
       oddsState: null,
+      oddsStateAt: null,
       inRunning: false,
+      inRunningAt: null,
       scoreText: null,   // "2 – 1", set once a score event with a decodable scoreline arrives
       stats: null,       // { participant1, participant2 } goals/cards/corners breakdown, see scoreBreakdown()
     })
@@ -691,7 +698,12 @@ function flash(key) {
 
 // Keep recently started fixtures visible while the feed catches up.
 const MATCH_STATUS_GRACE_MS = 150 * 60 * 1000
-const MAX_LIVE_AGE_MS = 6 * 60 * 60 * 1000
+const LIVE_STATUS_TTL_MS = 60 * 60 * 1000
+const REGULATION_LIVE_LIMIT_MS = 3 * 60 * 60 * 1000
+const EXTENDED_LIVE_LIMIT_MS = 4 * 60 * 60 * 1000
+const HALF_TIME_STATUS_TTL_MS = 35 * 60 * 1000
+const HALF_TIME_KICKOFF_LIMIT_MS = 2 * 60 * 60 * 1000
+const EXTRA_TIME_HALF_TIME_KICKOFF_LIMIT_MS = 3 * 60 * 60 * 1000
 const UPCOMING_WINDOW_MS = 3 * 24 * 60 * 60 * 1000
 const homeTeamOrder = new Intl.Collator('en', { sensitivity: 'base' })
 
@@ -700,17 +712,39 @@ function homeTeamName(fid) {
   return (fixture?.Participant1IsHome === false ? fixture.Participant2 : fixture?.Participant1) || ''
 }
 
+function fixtureStatusCode(fix, fx) {
+  return fx?.scoreState ?? fx?.oddsState ?? fix?.GameState
+}
+
+function matchWindowMs(label) {
+  return EXTENDED_LIVE_STATES.has(label) ? EXTENDED_LIVE_LIMIT_MS : REGULATION_LIVE_LIMIT_MS
+}
+
 function fixtureState(fix, fx, now) {
   const kickoff = fix?.StartTime ?? fx?.kickoffTs
-  const canBeLive = Number.isFinite(kickoff) && kickoff >= now - MAX_LIVE_AGE_MS && kickoff <= now
-  const snapshotState = fix?.GameState
-  const code = fx?.scoreState ?? fx?.oddsState ?? snapshotState
+  const code = fixtureStatusCode(fix, fx)
   const label = gameStateLabel(code)
-  if (canBeLive && fx?.inRunning && (!label || label === 'Not Started')) {
-    return { label: 'In Running', short: 'Live', live: true }
+  const inferredFromOdds = fx?.inRunning && (!label || label === 'Not Started')
+  if (!inferredFromOdds && !LIVE_STATES.has(label)) {
+    return { label, short: gameStateShort(code), live: false }
   }
-  if (LIVE_STATES.has(label) && !canBeLive) return { label: null, short: null, live: false }
-  return { label, short: gameStateShort(code), live: LIVE_STATES.has(label) }
+
+  let kickoffLimit = matchWindowMs(label)
+  let statusTtl = LIVE_STATUS_TTL_MS
+  if (label === 'Half Time' || label === 'Extra Time Half Time') {
+    kickoffLimit = label === 'Half Time' ? HALF_TIME_KICKOFF_LIMIT_MS : EXTRA_TIME_HALF_TIME_KICKOFF_LIMIT_MS
+    statusTtl = HALF_TIME_STATUS_TTL_MS
+  }
+
+  const stateAt = inferredFromOdds ? fx.inRunningAt
+    : fx?.scoreState != null ? fx.scoreStateAt : fx?.oddsStateAt
+  const staleState = stateAt != null && now - stateAt >= statusTtl
+  if (!Number.isFinite(kickoff) || kickoff > now || now - kickoff >= kickoffLimit || staleState) {
+    return { label: null, short: null, live: false }
+  }
+
+  if (inferredFromOdds) return { label: 'In Running', short: 'Live', live: true }
+  return { label, short: gameStateShort(code), live: true }
 }
 
 function render() {
@@ -731,8 +765,11 @@ function render() {
     }
   }
   for (const line of lines.values()) {
-    const kickoff = fixtures.get(line.fixtureId)?.kickoffTs
-    if (kickoff != null && (kickoff < now - MAX_LIVE_AGE_MS || kickoff >= now + UPCOMING_WINDOW_MS)) {
+    const fix = fixturesCache.get(line.fixtureId)
+    const fx = fixtures.get(line.fixtureId)
+    const kickoff = fix?.StartTime ?? fx?.kickoffTs
+    const label = gameStateLabel(fixtureStatusCode(fix, fx))
+    if (kickoff != null && (now - kickoff >= matchWindowMs(label) || kickoff >= now + UPCOMING_WINDOW_MS)) {
       continue
     }
     if (!groups.has(line.fixtureId)) groups.set(line.fixtureId, [])
@@ -829,7 +866,7 @@ function render() {
       <div class="fixture-grid">${cards.join('')}</div>
     </section>`).join('') || `<p class="fixture-empty">${fixtureSnapshotLoaded
     ? (searchQuery ? 'No fixtures match your search.' : 'No upcoming fixtures.')
-    : 'Loading fixtures…'}</p>`
+    : (fixtureSnapshotUnavailable ? 'Fixtures are temporarily unavailable. Retrying…' : 'Loading fixtures…')}</p>`
   const hasMore = fixtureIds.length > visibleFixtureIds.length
   const html = sectionHtml + (hasMore
     ? '<button type="button" class="show-more-fixtures">Show more fixtures</button>'
@@ -908,27 +945,35 @@ function setStatus(s) {
 async function loadFixtureNames() {
   try {
     const res = await fetch('/fixtures', { signal: AbortSignal.timeout(30000) })
-    if (res.ok) {
-      const snapshot = await res.json()
-      fixtureSnapshotLoaded = true
-      fixturesCache.clear()
-      for (const f of snapshot) {
-        fixturesCache.set(f.FixtureId, f)
-        resolveNameFromCache(f.FixtureId)
-      }
-      render()
-      renderHistoryPanel()
-      setTimeout(loadFixtureNames, 60000)
-      return
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const snapshot = await res.json()
+    fixtureSnapshotLoaded = true
+    fixtureSnapshotUnavailable = false
+    fixturesCache.clear()
+    for (const f of snapshot) {
+      fixturesCache.set(f.FixtureId, f)
+      resolveNameFromCache(f.FixtureId)
     }
+    render()
+    renderHistoryPanel()
+    setTimeout(loadFixtureNames, 60000)
+    return
   } catch (err) {
-    console.warn('Fixture fetch failed, running with raw IDs:', err)
+    if (!fixtureSnapshotLoaded) {
+      fixtureSnapshotUnavailable = true
+      render()
+    }
+    console.warn('Fixture fetch failed:', err)
   }
-  setTimeout(loadFixtureNames, 30000)
+  setTimeout(loadFixtureNames, fixtureSnapshotLoaded ? 30000 : 5000)
 }
 
 function updateFixtureScore(fx, d) {
-  if (d.gameState) fx.scoreState = d.gameState
+  const stateAt = d.ts ?? d.receivedAt ?? Date.now()
+  if (d.gameState && (fx.scoreStateAt == null || stateAt >= fx.scoreStateAt)) {
+    fx.scoreState = d.gameState === 'finished' ? 'F' : d.gameState
+    fx.scoreStateAt = stateAt
+  }
 
   const breakdown = scoreBreakdown(d)
   if (breakdown) {
@@ -964,9 +1009,14 @@ function applyOddsUpdate(d) {
   if (fx.oddsTs == null || sourceTs >= fx.oddsTs) {
     fx.oddsTs = sourceTs
     fx.updated = updated
-    if (d.InRunning) fx.inRunning = true
-    if (Object.hasOwn(GAME_STATE_BY_CODE, d.GameState) && d.GameState !== 'NS') {
-      fx.oddsState = d.GameState
+    if (d.InRunning) {
+      fx.inRunning = true
+      fx.inRunningAt = sourceTs
+    }
+    const oddsState = d.GameState?.toUpperCase()
+    if (Object.hasOwn(GAME_STATE_BY_CODE, oddsState) && oddsState !== 'NS') {
+      fx.oddsState = oddsState
+      fx.oddsStateAt = sourceTs
     }
   }
 

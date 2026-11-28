@@ -3,9 +3,12 @@
 import asyncio
 import json
 import logging
+import sqlite3
 import time
+from collections.abc import Callable
 from contextlib import aclosing
 from pathlib import Path
+from typing import TypeVar
 
 import click
 import httpx
@@ -28,6 +31,22 @@ FIXTURES_REFRESH_INTERVAL = 240
 RECONNECT_DELAY = 5
 FEED_STATUS_INTERVAL = 10
 JWT_REFRESH_COOLDOWN = 30
+
+SQLITE_RETRY_DELAY = 2
+
+T = TypeVar("T")
+
+
+async def _run_store(operation: Callable[..., T], *args: object) -> T:
+    while True:
+        try:
+            return await asyncio.to_thread(operation, *args)
+        except sqlite3.OperationalError as exc:
+            code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+            if code not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise
+            logger.warning("SQLite is locked during %s; retrying", operation.__name__)
+            await asyncio.sleep(SQLITE_RETRY_DELAY)
 
 
 class UpstreamCredentials:
@@ -92,7 +111,7 @@ class Ingester:
             if exc.response.status_code != 401 or not await self.auth.recover(creds):
                 raise
             fixtures = await fetch(self.auth.current)
-        self.fixture_ids = await asyncio.to_thread(self.store.replace_fixtures, fixtures)
+        self.fixture_ids = await _run_store(self.store.replace_fixtures, fixtures)
         logger.info("Refreshed %d fixtures", len(self.fixture_ids))
 
     async def _refresh_loop(self, client: httpx.AsyncClient, ready: asyncio.Event) -> None:
@@ -101,7 +120,7 @@ class Ingester:
                 await self.refresh_fixtures(client)
             except (httpx.HTTPError, ValueError, TypeError):
                 logger.warning("Fixture refresh failed; retaining the stored snapshot")
-                await asyncio.to_thread(self.store.trim_history)
+                await _run_store(self.store.trim_history)
             else:
                 ready.set()
             await asyncio.sleep(FIXTURES_REFRESH_INTERVAL if ready.is_set() else RECONNECT_DELAY)
@@ -117,13 +136,13 @@ class Ingester:
             events = await get_odds_history(client, creds.jwt, creds.api_token, fixture_id)
         if not events:
             return None
-        return await asyncio.to_thread(self.store.append_odds_history, fixture_id, events)
+        return await _run_store(self.store.append_odds_history, fixture_id, events)
 
     async def _backfill_loop(self, client: httpx.AsyncClient, ready: asyncio.Event) -> None:
         completed: set[int] = set()
         await ready.wait()
         while True:
-            snapshot = await asyncio.to_thread(self.store.snapshot)
+            snapshot = await _run_store(self.store.snapshot)
             if snapshot is not None:
                 now = int(time.time() * 1000)
                 end = now + FIXTURES_DAYS_AHEAD * 86_400_000
@@ -158,13 +177,13 @@ class Ingester:
                     async for event in events:
                         now = time.monotonic()
                         if now >= next_status:
-                            await asyncio.to_thread(self.store.set_feed_status, feed, "live")
+                            await _run_store(self.store.set_feed_status, feed, "live")
                             next_status = now + FEED_STATUS_INTERVAL
                         if isinstance(event, Heartbeat):
                             continue
                         fid = event.FixtureId if isinstance(event, OddsUpdate) else event.fixtureId
                         if fid in self.fixture_ids:
-                            await asyncio.to_thread(self.store.append, event)
+                            await _run_store(self.store.append, event)
             except TxLineStreamError as exc:
                 if exc.status_code == 401 and attempt == 0 and await self.auth.recover(creds):
                     creds = self.auth.current
@@ -174,21 +193,21 @@ class Ingester:
                 logger.warning("TxLINE %s stream rejected with status %s", feed, exc.status_code)
             except (httpx.HTTPError, SSEError):
                 logger.warning("TxLINE %s stream disconnected", feed)
-            await asyncio.to_thread(self.store.set_feed_status, feed, status)
+            await _run_store(self.store.set_feed_status, feed, status)
             return
 
     async def _feed_loop(self, feed: str, stream, ready: asyncio.Event) -> None:
-        await asyncio.to_thread(self.store.set_feed_status, feed, "connecting")
+        await _run_store(self.store.set_feed_status, feed, "connecting")
         await ready.wait()
         while True:
             await self.read_upstream(feed, stream)
             await asyncio.sleep(RECONNECT_DELAY)
 
     async def run(self) -> None:
-        await asyncio.to_thread(self.store.initialize)
-        self.fixture_ids = await asyncio.to_thread(self.store.fixture_ids)
+        await _run_store(self.store.initialize)
+        self.fixture_ids = await _run_store(self.store.fixture_ids)
         ready = asyncio.Event()
-        if await asyncio.to_thread(self.store.snapshot) is not None:
+        if await _run_store(self.store.snapshot) is not None:
             ready.set()
         async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
             async with asyncio.TaskGroup() as tasks:

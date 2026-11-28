@@ -209,7 +209,7 @@ test('renders odds history as newest-first cards with the same price labels as f
   `, dashboard)
 })
 
-test('initially shows at most nine sorted fixtures while search covers the full schedule', () => {
+test('initially shows at most six sorted fixtures while search covers the full schedule', () => {
   vm.runInContext(String.raw`
     fixtures.clear()
     fixturesCache.clear()
@@ -224,8 +224,8 @@ test('initially shows at most nine sorted fixtures while search covers the full 
       resolveNameFromCache(id)
     }
     render()
-    assert.equal((fixtureCards.innerHTML.match(/<article/g) || []).length, 9)
-    assert.equal(fixtureCountEl.textContent, '9 of 11 fixtures')
+    assert.equal((fixtureCards.innerHTML.match(/<article/g) || []).length, 6)
+    assert.equal(fixtureCountEl.textContent, '6 of 11 fixtures')
     assert.match(fixtureCards.innerHTML, /Show more fixtures/)
     assert.doesNotMatch(fixtureCards.innerHTML, /Team 11 vs Visitors/)
 
@@ -283,7 +283,7 @@ test('keeps in-running fixtures visible and shows score updates without odds', (
     render()
     assert.match(fixtureCards.innerHTML, /In running[\s\S]*title="Half Time"[\s\S]*Nottingham Forest vs Chelsea/)
     assert.doesNotMatch(fixtureCards.innerHTML, /class="fix-score"/)
-    assert.equal((fixtureCards.innerHTML.match(/<article/g) || []).length, 9)
+    assert.equal((fixtureCards.innerHTML.match(/<article/g) || []).length, 6)
 
     assert.match(fixtureCards.innerHTML, /aria-expanded="false" aria-controls="fixture-events-11">Match Events/)
     assert.match(fixtureCards.innerHTML, /id="fixture-events-11" hidden/)
@@ -390,5 +390,128 @@ test('archived quotes fill history without replacing newer live prices or state'
     applyOddsUpdate({ ...half, Ts: now - 50000, archived: true, Prices: [1800] })
     assert.equal(halfLine.pricesData.prices[0], 1800)
     assert.equal(halfLine.oddsTs, now + 1)
+  }`, dashboard)
+})
+
+test('expires stale half-time badges without inventing a result or removing odds', () => {
+  vm.runInContext(String.raw`{
+    const now = Date.now()
+    const id = 71
+    const fixture = {
+      Participant1: 'Home Team', Participant2: 'Away Team',
+      StartTime: now - 75 * 60 * 1000, GameState: 3,
+    }
+    fixturesCache.set(id, fixture)
+    resolveNameFromCache(id)
+    const fx = fixtures.get(id)
+    const halftime = now - HALF_TIME_STATUS_TTL_MS - 1000
+    const line = ensureLine(id, MATCH_ODDS_TYPE)
+    line.pricesData = { prices: [2150], priceNames: ['part1'] }
+
+    updateFixtureScore(fx, { gameState: 'HT', ts: halftime })
+    assert.equal(fixtureState(fixture, fx, halftime + 1000).short, 'HT')
+    render()
+    assert.match(fixtureCards.innerHTML, /Home Team vs Away Team[\s\S]*2\.150/)
+    assert.doesNotMatch(fixtureCards.innerHTML, /title="Half Time"/)
+    assert.equal(fixtureState(fixture, fx, now).short, null)
+
+    const oldSnapshot = { ...fixture, StartTime: now - HALF_TIME_KICKOFF_LIMIT_MS }
+    assert.equal(fixtureState(oldSnapshot, null, now).short, null)
+    assert.equal(fixtureState(fixture, { oddsState: 'HT', oddsStateAt: halftime }, now).short, null)
+
+    updateFixtureScore(fx, { gameState: 'finished', ts: now })
+    updateFixtureScore(fx, { gameState: 'HT', ts: halftime })
+    assert.equal(fixtureState(fixture, fx, now).short, 'FT')
+  }`, dashboard)
+})
+
+test('shows a fixture retry state on 503 and renders the next successful response', async () => {
+  const delays = []
+  const fixture = {
+    FixtureId: 101, Participant1: 'Home Team', Participant2: 'Away Team',
+    StartTime: Date.now() + 60000, Competition: 'Premier League',
+  }
+  const responses = [
+    { ok: false, status: 503 },
+    { ok: true, json: async () => [fixture] },
+  ]
+  dashboard.AbortSignal = AbortSignal
+  dashboard.fetch = async () => responses.shift()
+  dashboard.setTimeout = (_, delay) => delays.push(delay)
+  await vm.runInContext(String.raw`
+    (async () => {
+      fixtures.clear()
+      fixturesCache.clear()
+      lines.clear()
+      searchQuery = ''
+      fixtureSnapshotLoaded = false
+      fixtureSnapshotUnavailable = false
+      await loadFixtureNames()
+      assert.match(fixtureCards.innerHTML, /Fixtures are temporarily unavailable. Retrying/)
+      await loadFixtureNames()
+      assert.match(fixtureCards.innerHTML, /Home Team vs Away Team/)
+      assert.doesNotMatch(fixtureCards.innerHTML, /Retrying/)
+    })()
+  `, dashboard)
+  assert.deepEqual(delays, [5000, 60000])
+})
+
+test('expires live badges and removes fixtures once the kickoff window passes', () => {
+  vm.runInContext(String.raw`{
+    fixtures.clear()
+    fixturesCache.clear()
+    lines.clear()
+    const now = Date.now()
+    const id = 18146918
+    const fixture = {
+      Participant1: 'Ipswich', Participant2: 'Aston Villa',
+      StartTime: now - REGULATION_LIVE_LIMIT_MS - 1000, GameState: 1,
+    }
+    fixturesCache.set(id, fixture)
+    resolveNameFromCache(id)
+    const fx = fixtures.get(id)
+    updateFixtureScore(fx, {
+      gameState: 'live', ts: now - 1000,
+      score: { Participant1: { Goals: 1 }, Participant2: { Goals: 2 } },
+    })
+    ensureLine(id, MATCH_ODDS_TYPE).pricesData = { prices: [2200], priceNames: ['part1'] }
+    render()
+    assert.doesNotMatch(fixtureCards.innerHTML, /Ipswich vs Aston Villa/)
+    applyOddsUpdate({
+      FixtureId: id, SuperOddsType: MATCH_ODDS_TYPE, Ts: now, Prices: [2200],
+      PriceNames: ['part1'],
+    })
+    render()
+    assert.doesNotMatch(fixtureCards.innerHTML, /Ipswich vs Aston Villa/)
+
+    const recentFixture = { ...fixture, StartTime: now - 90 * 60 * 1000 }
+    assert.equal(fixtureState(recentFixture, fx, now).short, 'Live')
+    fixturesCache.set(id, recentFixture)
+    resolveNameFromCache(id)
+    render()
+    assert.match(fixtureCards.innerHTML, /Ipswich vs Aston Villa<span class="fix-score">1 – 2[\s\S]*2\.200/)
+    fixturesCache.set(id, fixture)
+    resolveNameFromCache(id)
+    assert.equal(fixtureState(recentFixture, {
+      scoreState: 'live', scoreStateAt: now - LIVE_STATUS_TTL_MS,
+    }, now).live, false)
+
+    const oddsOnly = { inRunning: true, inRunningAt: now - 1000 }
+    assert.equal(fixtureState(recentFixture, oddsOnly, now).live, true)
+    assert.equal(fixtureState(fixture, oddsOnly, now).live, false)
+    oddsOnly.inRunningAt = now - LIVE_STATUS_TTL_MS
+    assert.equal(fixtureState(recentFixture, oddsOnly, now).live, false)
+
+    const extraTime = { scoreState: 'ET2', scoreStateAt: now - 1000 }
+    assert.equal(fixtureState(fixture, extraTime, now).short, 'ET2')
+    updateFixtureScore(fx, { gameState: 'ET2', ts: now })
+    render()
+    assert.match(fixtureCards.innerHTML, /title="Extra Time 2nd Half"[\s\S]*Ipswich vs Aston Villa/)
+    assert.equal(fixtureState({
+      ...fixture, StartTime: now - EXTENDED_LIVE_LIMIT_MS,
+    }, extraTime, now).live, false)
+
+    updateFixtureScore(fx, { gameState: 'finished', ts: now })
+    assert.equal(fixtureState(fixture, fx, now).short, 'FT')
   }`, dashboard)
 })

@@ -169,10 +169,12 @@ body {
 }
 
 .fixture-grid {
+  --fixture-gap: 14px;
+  --fixture-column-width: max(350px, calc((100% - var(--fixture-gap)) / 2));
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--fixture-column-width)), 1fr));
   align-items: start;
-  gap: 14px;
+  gap: var(--fixture-gap);
 }
 
 .fixture-card {

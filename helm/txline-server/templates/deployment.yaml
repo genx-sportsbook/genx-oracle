@@ -11,6 +11,8 @@ spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
     type: Recreate
+    # Clear the API's defaulted RollingUpdate settings on upgrade.
+    rollingUpdate: null
   selector:
     matchLabels:
       {{- include "txline-server.selectorLabels" . | nindent 6 }}
