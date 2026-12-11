@@ -5,8 +5,15 @@ __pycache__
 **/*.egg-info
 dist
 .pytest_cache
-wallet.json
-.txline-credentials.json
+**/.env
+**/.env.*
+!/.env.example
+**/wallet.json
+**/.txline-credentials.json
+**/*.kubeconfig
+**/kubeconfig
+**/*.sqlite3
+**/*.sqlite3-*
 txline/idl/
 scripts/
 tests/

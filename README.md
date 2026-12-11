@@ -1,5 +1,20 @@
 # genx-oracle
 
+**Project status: discontinued as of December 2026.** The source, tests, and
+deployment examples are retained for reference.
+
+The ingester uses TxLINE's earlier competition-bundle flow. TxLINE now
+documents per-fixture booking for odds and scores. The existing deployment
+could list upcoming bookable fixtures, but TxLINE returned HTTP 403 for the
+Premier League and NFL fixtures tested without tickets. The original signing
+wallet was lost, and the project closed without migrating to the booking flow.
+Premier League and NFL tickets cost 0 TxL, with SOL still required for
+transaction fees and any account rent.
+[TxLINE booking documentation](https://txline-docs.txodds.com/documentation/examples/booking-fixtures)
+
+The setup, activation, and deployment commands below describe the legacy
+integration. Its activation command does not book fixtures.
+
 Python client and server for the [TxLINE API](https://txline-docs.txodds.com) — a cryptographically-verifiable sports data feed (odds, scores, fixtures) backed by Solana on-chain subscriptions.
 
 ## Tools
