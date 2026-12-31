@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## [1.4.2] - 2026-12-31
+
+- Remove the delayed-feed label from the dashboard footer.
+
 ## [1.4.1] - 2026-12-31
 
 - Remove unused AnchorPy dependency conflicting with the Solana client in clean builds.

@@ -134,7 +134,7 @@ docker run --rm -p 8000:8000 -v txline-data:/app/data txline-server
 
 ### Devnet deployment with automatic renewal and booking
 
-Use chart and image 1.4.1. Set NS, RELEASE and VALUES_FILE for your cluster.
+Use chart and image 1.4.2. Set NS, RELEASE and VALUES_FILE for your cluster.
 Keep the current ingress, TLS and PVC settings. For GitOps, set the same
 values in the deployment repository. Only use a dedicated test keypair
 that has never held real funds. Limit access to the Secret and PVC.
@@ -144,7 +144,7 @@ kubectl -n "$NS" create secret generic txline-devnet-wallet \
   --from-file=wallet.json=.devnet/wallet.json \
   --dry-run=client -o yaml | kubectl -n "$NS" apply -f -
 helm upgrade --install "$RELEASE" ./helm/txline-server -n "$NS" \
-  -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.4.1 \
+  -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.4.2 \
   --set devnetWalletSecret=txline-devnet-wallet --wait
 ```
 
