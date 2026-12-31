@@ -1,5 +1,6 @@
 """CLI: txline-watch — live dashboard combining odds and scores streams."""
 
+from txline.network import CREDENTIALS
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime
@@ -184,7 +185,7 @@ async def _run(client: TxLineClient, fixture_id: Optional[int]) -> None:
 
 
 @click.command()
-@click.option("--credentials", default=".txline-credentials.json", show_default=True)
+@click.option("--credentials", default=str(CREDENTIALS), show_default=True)
 @click.option("--fixture-id", type=int, default=None, help="Filter to a single fixture")
 def main(credentials: str, fixture_id: Optional[int]) -> None:
     """Live dashboard combining odds and scores streams."""

@@ -9,6 +9,7 @@ Program:  9ExbZjAapQww1vfcisDmrngPinHTEfpjYRWMunJgcKaA
 TxL mint: Zhw9TVKp68a1QrftncMSd6ELXKDtpVMNuMGr1jNwdeL
 """
 
+from txline.network import CREDENTIALS, DEVNET, MINT, PROGRAM, SOLANA_RPC
 import hashlib
 import logging
 from pathlib import Path
@@ -28,9 +29,8 @@ from txline.models import TokenCredentials
 
 logger = logging.getLogger(__name__)
 
-PROGRAM_ID = Pubkey.from_string("9ExbZjAapQww1vfcisDmrngPinHTEfpjYRWMunJgcKaA")
-TXL_MINT = Pubkey.from_string("Zhw9TVKp68a1QrftncMSd6ELXKDtpVMNuMGr1jNwdeL")
-SOLANA_RPC = "https://api.mainnet-beta.solana.com"
+PROGRAM_ID = Pubkey.from_string(PROGRAM)
+TXL_MINT = Pubkey.from_string(MINT)
 
 # Free-tier service levels:  1 = 60-second delay,  12 = real-time
 SERVICE_LEVEL_FREE_DELAYED = 1
@@ -46,7 +46,7 @@ async def subscribe_free_tier(
     service_level: int = SERVICE_LEVEL_FREE_REALTIME,
     duration_weeks: int = MIN_DURATION_WEEKS,
     rpc_url: str = SOLANA_RPC,
-    save_path: Path = Path(".txline-credentials.json"),
+    save_path: Path = CREDENTIALS,
 ) -> TokenCredentials:
     """
     Full subscription + activation flow for the free tier.
@@ -136,10 +136,18 @@ async def _submit_subscription(
     ]
     instruction = Instruction(PROGRAM_ID, data, accounts)
 
+    operations = [instruction]
+    if DEVNET:
+        # A fresh devnet wallet needs a Token-2022 account even for a free plan.
+        from spl.token.instructions import create_idempotent_associated_token_account
+        operations.insert(0, create_idempotent_associated_token_account(
+            user, user, TXL_MINT, token_program_id=TOKEN_2022_PROGRAM_ID
+        ))
+
     async with AsyncClient(rpc_url) as connection:
         blockhash_resp = await connection.get_latest_blockhash()
         tx = Transaction.new_signed_with_payer(
-            [instruction],
+            operations,
             user,
             [keypair],
             blockhash_resp.value.blockhash,

@@ -1,5 +1,6 @@
 """Shared SQLite storage for the TxLINE ingester and dashboard."""
 
+from txline.network import DATA_DIR
 import json
 import sqlite3
 import time
@@ -13,7 +14,7 @@ from uuid import uuid4
 
 from txline.models import Fixture, OddsUpdate, ScoreUpdate
 
-DEFAULT_DATABASE = Path("txline.sqlite3")
+DEFAULT_DATABASE = DATA_DIR / "txline.sqlite3"
 SQLITE_BUSY_TIMEOUT = 5
 FIXTURES_CACHE_TTL = 300
 REPLAY_LIMIT = 50

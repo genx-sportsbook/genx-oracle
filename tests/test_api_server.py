@@ -373,3 +373,21 @@ async def test_ingester_cancels_and_cleans_up_on_sigterm(ingester):
 
     assert stopped.is_set()
     assert register.call_args.args == (signal.SIGTERM, signal.SIG_DFL)
+
+
+@pytest.mark.asyncio
+async def test_schedule_without_tickets(tmp_path):
+    def handle(request):
+        if request.url.path.endswith("/fixtures/snapshot"):
+            return httpx.Response(403, text="No tickets held")
+        assert request.url.path.endswith("/fixtures-schedule")
+        assert request.url.params["competitionId"] == "8"
+        row = FIXTURE.model_dump(exclude={"Ts"})
+        return httpx.Response(200, json=[dict(row, LastUpdateTs=1000, GameState="finished")])
+
+    store = FeedStore(tmp_path / "feed.sqlite3")
+    store.initialize()
+    auth = UpstreamCredentials(TokenCredentials(jwt="test", api_token="test"), None)
+    async with AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        await Ingester(store, auth).refresh_fixtures(client)
+    assert json.loads(store.snapshot()[1])[0]["GameState"] == 5

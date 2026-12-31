@@ -1,5 +1,6 @@
 """Real-time SSE stream of odds updates from GET /api/odds/stream."""
 
+from txline.network import BASE_URL
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -13,7 +14,7 @@ from txline.models import OddsUpdate, Heartbeat
 
 logger = logging.getLogger(__name__)
 
-STREAM_URL = "https://txline.txodds.com/api/odds/stream"
+STREAM_URL = f"{BASE_URL}/api/odds/stream"
 
 
 async def stream_odds(

@@ -1,5 +1,6 @@
 """High-level TxLineClient — entry point for application code."""
 
+from txline.network import CREDENTIALS
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Optional
@@ -12,7 +13,7 @@ from txline.rest.fixtures import get_fixtures, get_fixtures_window
 from txline.streams.odds import stream_odds
 from txline.streams.scores import stream_scores
 
-DEFAULT_CREDS_PATH = Path(".txline-credentials.json")
+DEFAULT_CREDS_PATH = CREDENTIALS
 
 
 class TxLineClient:

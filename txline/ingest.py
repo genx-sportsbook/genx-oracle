@@ -1,5 +1,6 @@
 """Collect the TxLINE fixture snapshot and live feeds into SQLite."""
 
+from txline.network import BASE_URL, CREDENTIALS
 import asyncio
 import json
 import logging
@@ -17,7 +18,7 @@ from httpx_sse import SSEError
 
 from txline.auth import get_guest_jwt, load_credentials
 from txline.exceptions import TxLineStreamError
-from txline.models import Heartbeat, OddsUpdate, TokenCredentials
+from txline.models import Fixture, Heartbeat, OddsUpdate, TokenCredentials
 from txline.rest.fixtures import get_fixtures_window
 from txline.rest.odds import get_odds_history
 from txline.store import DEFAULT_DATABASE, ENGLISH_PREMIER_LEAGUE_ID, FeedStore
@@ -25,7 +26,7 @@ from txline.streams.odds import stream_odds
 from txline.streams.scores import stream_scores
 
 logger = logging.getLogger(__name__)
-DEFAULT_CREDS = Path(".txline-credentials.json")
+DEFAULT_CREDS = CREDENTIALS
 FIXTURES_DAYS_AHEAD = 3
 HISTORY_LOOKBACK_MS = 6 * 60 * 60 * 1000
 FIXTURES_REFRESH_INTERVAL = 240
@@ -100,10 +101,30 @@ class Ingester:
 
     async def refresh_fixtures(self, client: httpx.AsyncClient) -> None:
         async def fetch(creds: TokenCredentials):
-            return await get_fixtures_window(
-                client, creds.jwt, creds.api_token,
-                competition_id=ENGLISH_PREMIER_LEAGUE_ID, days_after=FIXTURES_DAYS_AHEAD,
+            try:
+                return await get_fixtures_window(
+                    client, creds.jwt, creds.api_token,
+                    competition_id=ENGLISH_PREMIER_LEAGUE_ID, days_after=FIXTURES_DAYS_AHEAD,
+                )
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code != 403:
+                    raise
+            # A wallet without tickets can still display the bookable schedule.
+            day = 86_400_000
+            today = int(time.time() * 1000) // day * day
+            response = await client.get(
+                f"{BASE_URL}/api/fixtures-schedule",
+                headers={"Authorization": f"Bearer {creds.jwt}", "X-Api-Token": creds.api_token},
+                params={"competitionId": ENGLISH_PREMIER_LEAGUE_ID, "afterTs": today - day,
+                        "beforeTs": today + (FIXTURES_DAYS_AHEAD + 1) * day},
             )
+            response.raise_for_status()
+            states = {"finished": 5, "not_started": 1, "scheduled": 1, "cancelled": 16}
+            return [
+                Fixture.model_validate({
+                    **row, "Ts": row["LastUpdateTs"], "GameState": states.get(row.get("GameState")),
+                }) for row in response.json()
+            ]
 
         creds = self.auth.current
         try:

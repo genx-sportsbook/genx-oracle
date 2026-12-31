@@ -1,16 +1,51 @@
 # genx-oracle
 
-**Project status: discontinued as of December 2026.** The source, tests, and
-deployment examples are retained for reference.
+## Local devnet trial
 
+From the repository root with the virtual environment activated, use the
+separate devnet wallet and credentials under `.devnet/`. For a new setup,
+create this directory with mode 700 and fund a fresh Solana devnet
+keypair at `.devnet/wallet.json` with test SOL. Keep this directory private.
 
-Premier League and NFL tickets cost 0 TxL, with SOL still required for
-transaction fees and any account rent.
+```bash
+export TXLINE_NETWORK=devnet
+# Only for initial activation or renewal
+python -m txline.cli.subscribe
+# List available fixtures
+python -m txline.cli.book
+# Start the delayed feed and local dashboard
+TXLINE_HOST=127.0.0.1 bash scripts/run-local.sh
+```
+
+Open http://127.0.0.1:8000. The network defaults to mainnet in a fresh
+shell. Keep the export in effect for devnet bookings. The local runner
+uses .devnet/txline.sqlite3 by default on devnet. Explicit TXLINE_DATABASE
+and TXLINE_CREDENTIALS variables override those defaults.
+
+## Fixture booking
+
+With an activated subscription, run these commands locally from the project
+root. Keep the signing wallet off the dashboard server. The dashboard shows
+Premier League fixtures and falls back to the schedule when snapshot access
+is denied. Odds and scores require a ticket for each fixture.
+
+```bash
+# List EPL and NFL fixtures for the next seven days
+python -m txline.cli.book
+# Check for a ticket and simulate without signing
+python -m txline.cli.book FIXTURE_ID
+# Spend SOL on the selected network for one fixture
+python -m txline.cli.book FIXTURE_ID --submit
+```
+
+Replace FIXTURE_ID with the numeric ID from the list. The command reads
+`.txline-credentials.json` and `wallet.json` by default. It rejects nonzero
+TxL prices and skips existing tickets. Submission requires a simulated
+debit of at most 0.0005 SOL including rent and fees. This check is an
+estimate, not an on-chain cap. Restart the ingester after confirmation to
+reconnect both feeds. Activation alone does not book fixtures.
 
 [TxLINE booking documentation](https://txline-docs.txodds.com/documentation/examples/booking-fixtures)
-
-The setup, activation, and deployment commands below describe the legacy
-integration. Its activation command does not book fixtures.
 
 Python client and server for the [TxLINE API](https://txline-docs.txodds.com) — a cryptographically-verifiable sports data feed (odds, scores, fixtures) backed by Solana on-chain subscriptions.
 
@@ -89,6 +124,32 @@ docker run --rm -p 8000:8000 -v txline-data:/app/data txline-server
 ```
 
 ## Kubernetes
+
+### Devnet deployment
+
+Version 1.3.0 uses the existing PVC with a separate devnet database.
+Publish the image from tag `v1.3.0` using the manual Docker workflow.
+The manual Helm Pages workflow is needed only for the hosted chart.
+From the checkout, set NS and RELEASE to the target namespace and release.
+Use the existing deployment values file for your ingress, TLS and storage.
+For GitOps, apply the same overrides in the deployment repository.
+
+```bash
+kubectl -n "$NS" create secret generic txline-devnet-credentials \
+  --from-file=.txline-credentials.json=.devnet/.txline-credentials.json \
+  --dry-run=client -o yaml | kubectl -n "$NS" apply -f -
+helm upgrade --install "$RELEASE" ./helm/txline-server -n "$NS" \
+  -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.3.0 \
+  --set credentials.existingSecret=txline-devnet-credentials --set-string credentials.json= \
+  --wait
+```
+
+Only the ingester needs the API credentials. Keep wallet.json local.
+Renew the four-week subscription locally and update the Secret after renewal.
+Check that /fixtures returns the X-TxLINE-Network header with value devnet.
+The deployment does not book fixtures automatically.
+
+### Mainnet installation
 
 ```bash
 helm repo add txline https://genx-sportsbook.github.io/genx-oracle

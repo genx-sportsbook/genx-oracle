@@ -7,6 +7,7 @@ Two-phase flow:
                   NaCl-signed activation request.
 """
 
+from txline.network import BASE_URL
 import base64
 import json
 import logging
@@ -20,7 +21,6 @@ from txline.models import TokenCredentials
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://txline.txodds.com"
 
 
 async def get_guest_jwt(client: httpx.AsyncClient) -> str:

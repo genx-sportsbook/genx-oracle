@@ -1,5 +1,6 @@
 """REST client for fixture snapshots — GET /api/fixtures/snapshot."""
 
+from txline.network import BASE_URL
 import asyncio
 import logging
 from datetime import datetime, timezone
@@ -11,7 +12,7 @@ from txline.models import Fixture
 
 logger = logging.getLogger(__name__)
 
-FIXTURES_URL = "https://txline.txodds.com/api/fixtures/snapshot"
+FIXTURES_URL = f"{BASE_URL}/api/fixtures/snapshot"
 
 
 async def get_fixtures(

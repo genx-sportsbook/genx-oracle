@@ -9,6 +9,7 @@ Usage: scripts/run-local.sh
 
 Run the TxLINE ingester and dashboard together. Ctrl+C stops both.
 Optional environment variables:
+  TXLINE_NETWORK      mainnet (default) or devnet (defaults to .devnet/ files)
   TXLINE_DATABASE     Shared database path (default: ./txline.sqlite3)
   TXLINE_CREDENTIALS  Credentials path (default: ./.txline-credentials.json)
   TXLINE_HOST         Web bind address (default: 127.0.0.1)
@@ -24,8 +25,12 @@ if (( $# )); then
 fi
 
 python_bin=${TXLINE_PYTHON:-./.venv/bin/python}
-database=${TXLINE_DATABASE:-./txline.sqlite3}
-credentials=${TXLINE_CREDENTIALS:-./.txline-credentials.json}
+data_dir=.
+if [[ ${TXLINE_NETWORK:-mainnet} == devnet ]]; then
+    data_dir=.devnet
+fi
+database=${TXLINE_DATABASE:-$data_dir/txline.sqlite3}
+credentials=${TXLINE_CREDENTIALS:-$data_dir/.txline-credentials.json}
 host=${TXLINE_HOST:-0.0.0.0}
 port=${TXLINE_PORT:-8000}
 

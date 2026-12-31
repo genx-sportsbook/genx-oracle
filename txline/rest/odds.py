@@ -1,5 +1,6 @@
 """Read the Match Odds archive for an individual fixture."""
 
+from txline.network import BASE_URL
 import asyncio
 import json
 import logging
@@ -10,7 +11,7 @@ from pydantic import ValidationError
 from txline.models import OddsUpdate
 from txline.store import MATCH_ODDS_TYPE
 
-ODDS_HISTORY_URL = "https://txline.txodds.com/api/odds/updates"
+ODDS_HISTORY_URL = f"{BASE_URL}/api/odds/updates"
 logger = logging.getLogger(__name__)
 
 

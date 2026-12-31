@@ -946,6 +946,8 @@ async function loadFixtureNames() {
   try {
     const res = await fetch('/fixtures', { signal: AbortSignal.timeout(30000) })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const notice = document.getElementById('networkNotice')
+    if (notice) notice.hidden = res.headers?.get('X-TxLINE-Network') !== 'devnet'
     const snapshot = await res.json()
     fixtureSnapshotLoaded = true
     fixtureSnapshotUnavailable = false

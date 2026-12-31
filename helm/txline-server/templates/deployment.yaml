@@ -1,6 +1,11 @@
 {{- if ne (int .Values.replicaCount) 1 }}
 {{- fail "txline-server requires one replica for its local SQLite ingester" }}
 {{- end }}
+{{- $network := .Values.network | default "mainnet" }}
+{{- if not (has $network (list "mainnet" "devnet")) }}
+{{- fail "network must be mainnet or devnet" }}
+{{- end }}
+{{- $database := ternary "txline-devnet.sqlite3" "txline.sqlite3" (eq $network "devnet") }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -31,8 +36,10 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            - name: TXLINE_NETWORK
+              value: {{ $network | quote }}
             - name: TXLINE_DATABASE
-              value: /app/data/txline.sqlite3
+              value: /app/data/{{ $database }}
           ports:
             - containerPort: 8000
               protocol: TCP
@@ -66,8 +73,10 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            - name: TXLINE_NETWORK
+              value: {{ $network | quote }}
             - name: TXLINE_DATABASE
-              value: /app/data/txline.sqlite3
+              value: /app/data/{{ $database }}
           command: ["txline-ingest"]
           args: ["--credentials", "/app/credentials/.txline-credentials.json"]
           volumeMounts:

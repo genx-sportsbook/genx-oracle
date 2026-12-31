@@ -5,6 +5,7 @@ Interactive wizard that walks through wallet setup and the free-tier
 on-chain subscription to produce a .txline-credentials.json file.
 """
 
+from txline.network import CREDENTIALS, DEVNET, NETWORK, SOLANA_RPC
 import asyncio
 import os
 from pathlib import Path
@@ -34,16 +35,18 @@ def _load_keypair(secret_key_env: str | None, keypair_file: str | None) -> Keypa
 
 
 @click.command()
-@click.option("--keypair-file", envvar="SOLANA_KEYPAIR_FILE", help="Path to Solana keypair JSON file")
-@click.option("--service-level", default=12, show_default=True, help="1=delayed, 12=realtime (both free)")
+@click.option("--keypair-file", envvar=None if DEVNET else "SOLANA_KEYPAIR_FILE", help="Path to Solana keypair JSON file")
+@click.option("--service-level", default=1 if DEVNET else 12, show_default=True, help="Legacy service level (use 1 on devnet)")
 @click.option("--duration-weeks", default=4, show_default=True, help="Subscription duration (min 4)")
-@click.option("--rpc-url", default="https://api.mainnet-beta.solana.com", show_default=True)
-@click.option("--output", default=".txline-credentials.json", show_default=True, help="Where to save credentials")
+@click.option("--rpc-url", default=SOLANA_RPC, show_default=True)
+@click.option("--output", default=str(CREDENTIALS), show_default=True, help="Where to save credentials")
 def main(keypair_file, service_level, duration_weeks, rpc_url, output):
     """Subscribe to the TxLINE free tier and save API credentials."""
     console.print(Panel("[bold cyan]TxLINE Free Tier Setup[/bold cyan]", expand=False))
 
-    secret_key_env = os.environ.get("TXLINE_SECRET_KEY")
+    secret_key_env = None if DEVNET else os.environ.get("TXLINE_SECRET_KEY")
+    if DEVNET:
+        keypair_file = keypair_file or ".devnet/wallet.json"
     try:
         keypair = _load_keypair(secret_key_env, keypair_file)
     except Exception as exc:
@@ -51,7 +54,7 @@ def main(keypair_file, service_level, duration_weeks, rpc_url, output):
         raise SystemExit(1)
 
     console.print(f"Wallet: [green]{keypair.pubkey()}[/green]")
-    console.print(f"Service level: [yellow]{service_level}[/yellow] ({'real-time' if service_level == 12 else '60s delay'})")
+    console.print(f"Network: {NETWORK} · service level {service_level}")
     console.print(f"Duration: [yellow]{duration_weeks} weeks[/yellow] (free)")
 
     from txline.subscription import subscribe_free_tier
@@ -66,9 +69,12 @@ def main(keypair_file, service_level, duration_weeks, rpc_url, output):
         )
 
     try:
-        creds = asyncio.run(run())
+        asyncio.run(run())
         console.print(f"\n[bold green]Credentials saved to {output}[/bold green]")
-        console.print(f"API token: [dim]{creds.api_token[:20]}…[/dim]")
     except Exception as exc:
         console.print(f"[red]Subscription failed: {exc}[/red]")
         raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -18,3 +18,5 @@ txline/idl/
 scripts/
 tests/
 docs/
+/info.txt
+/.devnet/

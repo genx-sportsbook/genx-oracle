@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [1.3.0] - 2026-12-31
+
+- Support devnet activation, fixture booking and delayed feeds with separate local files.
+- Add a Helm network setting and isolate devnet history on the shared volume.
+- Display the bookable schedule when fixture snapshots return 403.
+
 ## [1.2.2] - 2026-11-28
 
 ### Fixed

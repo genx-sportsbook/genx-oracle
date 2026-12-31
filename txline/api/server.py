@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 
+from txline.network import NETWORK
 from txline.store import DEFAULT_DATABASE, FIXTURES_CACHE_TTL, FeedStore
 
 logger = logging.getLogger(__name__)
@@ -113,7 +114,10 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
                 media_type="application/json", status_code=503,
                 headers={"Retry-After": str(FIXTURE_RETRY_SECONDS)},
             )
-        return Response(content=snapshot[1], media_type="application/json")
+        return Response(
+            content=snapshot[1], media_type="application/json",
+            headers={"X-TxLINE-Network": NETWORK},
+        )
 
     @app.get("/odds/stream")
     async def odds_stream(request: Request, fixture_id: int | None = Query(None, alias="fixtureId")):

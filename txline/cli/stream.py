@@ -1,5 +1,6 @@
 """CLI: txline-stream — tail live odds or scores to stdout."""
 
+from txline.network import CREDENTIALS
 import asyncio
 from pathlib import Path
 
@@ -15,7 +16,7 @@ console = Console()
 
 @click.command()
 @click.argument("feed", type=click.Choice(["odds", "scores", "fixtures"]))
-@click.option("--credentials", default=".txline-credentials.json", show_default=True)
+@click.option("--credentials", default=str(CREDENTIALS), show_default=True)
 @click.option("--fixture-id", type=int, default=None, help="Filter to a single fixture")
 @click.option("--json-output", is_flag=True, help="Print raw JSON instead of formatted output")
 def main(feed, credentials, fixture_id, json_output):

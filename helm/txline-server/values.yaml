@@ -1,5 +1,7 @@
 # SQLite has one ingester and one web container on the same node.
 replicaCount: 1
+# Set devnet with a separate devnet API Secret.
+network: mainnet
 # The web server drains for up to 5s. Leave time for SQLite writes to finish.
 terminationGracePeriodSeconds: 15
 
