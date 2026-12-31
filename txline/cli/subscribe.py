@@ -22,8 +22,7 @@ def _load_keypair(secret_key_env: str | None, keypair_file: str | None) -> Keypa
     if secret_key_env:
         raw = bytes.fromhex(secret_key_env) if len(secret_key_env) == 128 else None
         if raw is None:
-            import base58  # type: ignore[import]
-            raw = base58.b58decode(secret_key_env)
+            return Keypair.from_base58_string(secret_key_env)
         return Keypair.from_bytes(raw)
     if keypair_file:
         import json

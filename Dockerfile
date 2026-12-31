@@ -11,7 +11,6 @@ RUN pip install --no-cache-dir \
     "python-dotenv>=1.0" \
     "solana>=0.36.9,<0.37" \
     "solders>=0.21" \
-    "anchorpy>=0.20" \
     "click>=8.1" \
     "rich>=13.0" \
     "fastapi>=0.111" \

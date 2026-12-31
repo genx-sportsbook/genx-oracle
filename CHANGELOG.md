@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## [1.4.1] - 2026-12-31
+
+- Remove unused AnchorPy dependency conflicting with the Solana client in clean builds.
+
 ## [1.4.0] - 2026-12-31
 
 - Automate devnet subscription renewal and zero-TxL Premier League bookings.
