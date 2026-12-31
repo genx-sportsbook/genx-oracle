@@ -21,3 +21,4 @@ docs/
 /info.txt
 /.devnet/
 **/.devnet-*.json
+/local.yaml

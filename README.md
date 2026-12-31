@@ -1,5 +1,9 @@
 # genx-oracle
 
+The current deployment uses devnet automation. See [AGENTS.md](AGENTS.md)
+for operating and release instructions. A fresh shell defaults to mainnet.
+Follow [Setup](#setup) before running the examples.
+
 ## Local devnet trial
 
 From the repository root with the virtual environment activated, use the
@@ -22,7 +26,7 @@ shell. Keep the export in effect for devnet bookings. The local runner
 uses .devnet/txline.sqlite3 by default on devnet. Explicit TXLINE_DATABASE
 and TXLINE_CREDENTIALS variables override those defaults.
 
-For automatic operation with a funded test wallet, skip manual activation
+For automatic operation with a separate funded test wallet, skip manual activation
 and run this from the repository root. It uses separate managed credentials.
 
 ```bash
@@ -60,7 +64,8 @@ Python client and server for the [TxLINE API](https://txline-docs.txodds.com) â€
 
 | Tool | Description |
 |------|-------------|
-| `txline-subscribe` | One-time wallet setup â€” activates your on-chain subscription and stores credentials locally |
+| `txline-subscribe` | Manually activate or renew a subscription and save API credentials |
+| `txline-book` | List fixtures, simulate a booking or submit a zero-TxL ticket |
 | `txline-stream` | CLI for tailing live SSE streams (odds, scores) or fetching fixture snapshots |
 | `txline-watch` | Live terminal dashboard combining odds + scores streams (Rich.Live TUI) |
 | `txline-ingest` | Collects TxLINE fixtures, odds, and scores into SQLite |
@@ -69,7 +74,7 @@ Python client and server for the [TxLINE API](https://txline-docs.txodds.com) â€
 ## Requirements
 
 - Python 3.11+
-- A funded Solana wallet (0.02 SOL is sufficient)
+- A funded wallet on the selected network for subscriptions and bookings. Use test SOL on devnet.
 
 ## Setup
 
@@ -78,12 +83,12 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 ```
 
-## One-time activation
+## Manual mainnet activation
 
 ```bash
 .venv/bin/python3 scripts/generate_wallet.py   # creates wallet.json
 .venv/bin/python3 scripts/check_wallet.py       # verify balance
-.venv/bin/txline-subscribe                      # activates subscription, writes .txline-credentials.json
+TXLINE_NETWORK=mainnet .venv/bin/txline-subscribe --keypair-file wallet.json
 ```
 
 `wallet.json` and `.txline-credentials.json` are gitignored â€” back them up externally.
@@ -106,7 +111,7 @@ if port 8000 is occupied, or run the script with `--help` for other settings.
 
 To run the processes independently, open separate terminals and use
 `.venv/bin/python -m txline.ingest` and `.venv/bin/python -m txline.api.server`.
-Both commands default to `txline.sqlite3` in the working directory. Set `TXLINE_DATABASE` or
+The default is `txline.sqlite3` on mainnet and `.devnet/txline.sqlite3` on devnet. Set `TXLINE_DATABASE` or
 pass `--database` to both commands to use another path. The web server needs
 access to the database directory and can start before the first fixture snapshot.
 The ingester loads recent Match Odds history for fixtures on the board in the
@@ -114,8 +119,8 @@ background, so previous quotes can appear while it waits for new live updates.
 
 On an upstream HTTP 401, `txline-ingest` refreshes the guest JWT in memory
 and retries with the existing API token. The credentials mount stays read-only.
-If TxLINE rejects the API token or the subscription expires, check the
-subscription and update the credentials Secret with a valid pair.
+In manual mode, renew an expired subscription and update the API credentials
+Secret. In automatic mode, check the ingester logs and persistent renewal state.
 [TxLINE authentication troubleshooting](https://txline-docs.txodds.com/documentation/examples/troubleshooting)
 
 ## Docker
@@ -134,17 +139,43 @@ docker run --rm -p 8000:8000 -v txline-data:/app/data txline-server
 
 ### Devnet deployment with automatic renewal and booking
 
-Use chart and image 1.4.2. Set NS, RELEASE and VALUES_FILE for your cluster.
-Keep the current ingress, TLS and PVC settings. For GitOps, set the same
-values in the deployment repository. Only use a dedicated test keypair
-that has never held real funds. Limit access to the Secret and PVC.
+Use chart and image 1.4.2. Set NS to the workload namespace, RELEASE to
+the Helm release and VALUES_FILE to the existing deployment values file.
+Preserve ingress, TLS and storage settings. For GitOps, apply the same
+overrides in the deployment repository.
+
+The existing Rancher source Secret is `txline-devnet-wallet` in
+`cattle-secrets-system` on the `local` cluster. It contains the key
+`wallet.json`. Reuse it for upgrades. Kubernetes mounts Secrets from the
+pod's namespace, so verify the Secret is available there before deployment.
+If it is missing, check the cluster's Secret distribution configuration.
+The chart does not copy Secrets across namespaces.
+
+For this checkout on Linux, use the local kubeconfig and trusted system CA.
+These checks print the context and Secret name only.
 
 ```bash
-kubectl -n "$NS" create secret generic txline-devnet-wallet \
-  --from-file=wallet.json=.devnet/wallet.json \
-  --dry-run=client -o yaml | kubectl -n "$NS" apply -f -
+export KUBECONFIG="$PWD/local.yaml"
+CA=/etc/ssl/certs/ca-certificates.crt
+kubectl config current-context
+kubectl --certificate-authority="$CA" -n cattle-secrets-system get secret txline-devnet-wallet -o name
+kubectl --certificate-authority="$CA" -n "$NS" get secret txline-devnet-wallet -o name
+```
+
+For a new standalone cluster only, provision a dedicated test wallet in
+the workload namespace if no Secret is managed there. Never reuse a
+mainnet keypair. Limit access to both the Secret and the PVC.
+
+```bash
+kubectl -n "$NS" create secret generic txline-devnet-wallet --from-file=wallet.json=.devnet/wallet.json
+```
+
+For a direct Helm deployment from this checkout on Rancher, run the following
+after verifying the context and namespace.
+
+```bash
 helm upgrade --install "$RELEASE" ./helm/txline-server -n "$NS" \
-  -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.4.2 \
+  --kube-ca-file "$CA" -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.4.2 \
   --set devnetWalletSecret=txline-devnet-wallet --wait
 ```
 
@@ -197,7 +228,8 @@ See `CLAUDE.md` for the Helm chart reference and release process.
 
 ```bash
 .venv/bin/ruff check txline/   # lint
-.venv/bin/pytest               # tests
+.venv/bin/python -m pytest -q
+node --test tests/test_dashboard_odds.js
 ```
 
 See `CLAUDE.md` for architecture details.

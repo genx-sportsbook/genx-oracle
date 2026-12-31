@@ -17,3 +17,4 @@ kubeconfig
 /info.txt
 /.devnet/
 .devnet-*.json
+/local.yaml
