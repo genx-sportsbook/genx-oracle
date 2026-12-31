@@ -71,17 +71,22 @@ async def subscribe_free_tier(
         tx_sig = await _submit_subscription(keypair, service_level, duration_weeks, rpc_url)
         logger.info("On-chain tx confirmed: %s", tx_sig)
 
-        message = build_activation_message(tx_sig, FREE_TIER_LEAGUES, jwt)
-        wallet_sig_b64 = sign_message(bytes(keypair.secret()), message)
+        creds = await activate_subscription(http_client, keypair, jwt, tx_sig)
 
-        logger.info("Activating API token…")
-        api_token = await activate_token(
-            http_client, jwt, tx_sig, wallet_sig_b64, FREE_TIER_LEAGUES
-        )
-
-    creds = TokenCredentials(jwt=jwt, api_token=api_token)
     save_credentials(creds, save_path)
     return creds
+
+
+async def activate_subscription(client, keypair, jwt, tx_sig):
+    message = build_activation_message(tx_sig, FREE_TIER_LEAGUES, jwt)
+    wallet_sig_b64 = sign_message(bytes(keypair.secret()), message)
+
+    logger.info("Activating API token…")
+    api_token = await activate_token(
+        client, jwt, tx_sig, wallet_sig_b64, FREE_TIER_LEAGUES
+    )
+
+    return TokenCredentials(jwt=jwt, api_token=api_token)
 
 
 # anchorpy's Idl parser (as of 0.21.0, the latest release) cannot parse the

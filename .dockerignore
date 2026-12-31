@@ -20,3 +20,4 @@ tests/
 docs/
 /info.txt
 /.devnet/
+**/.devnet-*.json

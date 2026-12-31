@@ -22,6 +22,13 @@ shell. Keep the export in effect for devnet bookings. The local runner
 uses .devnet/txline.sqlite3 by default on devnet. Explicit TXLINE_DATABASE
 and TXLINE_CREDENTIALS variables override those defaults.
 
+For automatic operation with a funded test wallet, skip manual activation
+and run this from the repository root. It uses separate managed credentials.
+
+```bash
+TXLINE_NETWORK=devnet TXLINE_DEVNET_WALLET=.devnet/wallet.json TXLINE_HOST=127.0.0.1 bash scripts/run-local.sh
+```
+
 ## Fixture booking
 
 With an activated subscription, run these commands locally from the project
@@ -125,29 +132,36 @@ docker run --rm -p 8000:8000 -v txline-data:/app/data txline-server
 
 ## Kubernetes
 
-### Devnet deployment
+### Devnet deployment with automatic renewal and booking
 
-Version 1.3.0 uses the existing PVC with a separate devnet database.
-Publish the image from tag `v1.3.0` using the manual Docker workflow.
-The manual Helm Pages workflow is needed only for the hosted chart.
-From the checkout, set NS and RELEASE to the target namespace and release.
-Use the existing deployment values file for your ingress, TLS and storage.
-For GitOps, apply the same overrides in the deployment repository.
+Use chart and image 1.4.0. Set NS, RELEASE and VALUES_FILE for your cluster.
+Keep the current ingress, TLS and PVC settings. For GitOps, set the same
+values in the deployment repository. Only use a dedicated test keypair
+that has never held real funds. Limit access to the Secret and PVC.
 
 ```bash
-kubectl -n "$NS" create secret generic txline-devnet-credentials \
-  --from-file=.txline-credentials.json=.devnet/.txline-credentials.json \
+kubectl -n "$NS" create secret generic txline-devnet-wallet \
+  --from-file=wallet.json=.devnet/wallet.json \
   --dry-run=client -o yaml | kubectl -n "$NS" apply -f -
 helm upgrade --install "$RELEASE" ./helm/txline-server -n "$NS" \
-  -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.3.0 \
-  --set credentials.existingSecret=txline-devnet-credentials --set-string credentials.json= \
-  --wait
+  -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.4.0 \
+  --set devnetWalletSecret=txline-devnet-wallet --wait
 ```
 
-Only the ingester needs the API credentials. Keep wallet.json local.
-Renew the four-week subscription locally and update the Secret after renewal.
-Check that /fixtures returns the X-TxLINE-Network header with value devnet.
-The deployment does not book fixtures automatically.
+The ingester alone mounts wallet.json. In this mode the API Secret is unused.
+Keep persistence enabled. A new data directory triggers a 52-week activation.
+The ingester stores API credentials and renewal time in a private file on
+the shared PVC, separate from the SQLite database. Run one automated ingester
+per wallet. Stop the local ingester before starting a cluster with its wallet.
+
+At startup and every three hours, the ingester checks the next seven days
+of EPL fixtures and books missing zero-TxL tickets. It checks simulated cost
+before signing and pauses bookings below 0.001 devnet SOL. Monitor the
+ingester logs for low balance, renewal failures and missing tickets.
+Renewal starts one day before the requested expiry and retries every three
+hours. Check /healthz and the X-TxLINE-Network header on /fixtures.
+For manual operation omit devnetWalletSecret and use credentials.existingSecret
+with the devnet API token file under the key .txline-credentials.json.
 
 ### Mainnet installation
 

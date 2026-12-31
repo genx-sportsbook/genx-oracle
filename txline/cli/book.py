@@ -29,7 +29,11 @@ SYSVAR = Pubkey.from_string("Sysvar1nstructions1111111111111111111111111")
 
 
 def rpc(client, method, *params):
-    response = client.post(SOLANA_RPC, json=dict(jsonrpc="2.0", id=1, method=method, params=params))
+    for delay in (5, 15, 0):
+        response = client.post(SOLANA_RPC, json=dict(jsonrpc="2.0", id=1, method=method, params=params))
+        if response.status_code != 429 or not delay or method == "sendTransaction":
+            break
+        time.sleep(delay)
     response.raise_for_status()
     body = response.json()
     if "error" in body:
@@ -57,11 +61,15 @@ def instructions(user, fixture, ticket, quote):
     return [verify, Instruction(PROGRAM_ID, tag + payload, accounts)]
 
 
-def book(client, api, wallet, fixture, submit):
-    user = wallet.pubkey()
-    ticket = Pubkey.find_program_address(
+def ticket_address(user, fixture):
+    return Pubkey.find_program_address(
         [b"fixture_ticket", bytes(user), struct.pack("<I", fixture)], PROGRAM_ID
     )[0]
+
+
+def book(client, api, wallet, fixture, submit):
+    user = wallet.pubkey()
+    ticket = ticket_address(user, fixture)
     if rpc(client, "getAccountInfo", str(ticket), {"encoding": "base64"})["value"]:
         click.echo("Already booked")
         return
@@ -97,6 +105,23 @@ def book(client, api, wallet, fixture, submit):
     raise click.ClickException("Confirmation pending. Check the signature before retrying.")
 
 
+def booking_api(client, creds):
+    headers = {"Authorization": f"Bearer {creds.jwt}", "X-Api-Token": creds.api_token}
+
+    def api(route, **params):
+        url = f"{BASE_URL}/api/{route}"
+        response = client.get(url, headers=headers, params=params)
+        if response.status_code == 401:
+            guest = client.post(f"{BASE_URL}/auth/guest/start")
+            guest.raise_for_status()
+            headers["Authorization"] = "Bearer " + guest.json()["token"]
+            response = client.get(url, headers=headers, params=params)
+        response.raise_for_status()
+        return response.json()
+
+    return api
+
+
 @click.command()
 @click.argument("fixture", type=click.IntRange(1, 2**32-1), required=False)
 @click.option("--submit", is_flag=True, help=f"Spend SOL to book this fixture on {NETWORK}.")
@@ -107,19 +132,7 @@ def main(fixture, submit, wallet, credentials):
     if not creds:
         raise click.ClickException("Missing credentials")
     with httpx.Client(timeout=15) as client:
-        headers = {"Authorization": f"Bearer {creds.jwt}", "X-Api-Token": creds.api_token}
-
-        def api(route, **params):
-            url = f"{BASE_URL}/api/{route}"
-            response = client.get(url, headers=headers, params=params)
-            if response.status_code == 401:
-                guest = client.post(f"{BASE_URL}/auth/guest/start")
-                guest.raise_for_status()
-                headers["Authorization"] = "Bearer " + guest.json()["token"]
-                response = client.get(url, headers=headers, params=params)
-            response.raise_for_status()
-            return response.json()
-
+        api = booking_api(client, creds)
         if fixture:
             book(client, api, Keypair.from_bytes(bytes(json.loads(wallet.read_text()))), fixture, submit)
         else:

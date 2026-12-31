@@ -16,3 +16,4 @@ kubeconfig
 *.sqlite3-journal
 /info.txt
 /.devnet/
+.devnet-*.json

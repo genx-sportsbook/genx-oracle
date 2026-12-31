@@ -2,6 +2,9 @@
 replicaCount: 1
 # Set devnet with a separate devnet API Secret.
 network: mainnet
+# Opt into automatic devnet subscriptions and free EPL bookings.
+# Supply an existing Secret containing only the devnet keypair as wallet.json.
+devnetWalletSecret: ""
 # The web server drains for up to 5s. Leave time for SQLite writes to finish.
 terminationGracePeriodSeconds: 15
 

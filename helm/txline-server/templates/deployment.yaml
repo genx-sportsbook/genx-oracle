@@ -5,6 +5,9 @@
 {{- if not (has $network (list "mainnet" "devnet")) }}
 {{- fail "network must be mainnet or devnet" }}
 {{- end }}
+{{- if and .Values.devnetWalletSecret (ne $network "devnet") }}
+{{- fail "devnetWalletSecret requires network=devnet" }}
+{{- end }}
 {{- $database := ternary "txline-devnet.sqlite3" "txline.sqlite3" (eq $network "devnet") }}
 apiVersion: apps/v1
 kind: Deployment
@@ -78,7 +81,11 @@ spec:
             - name: TXLINE_DATABASE
               value: /app/data/{{ $database }}
           command: ["txline-ingest"]
+          {{- if .Values.devnetWalletSecret }}
+          args: ["--devnet-wallet", "/app/credentials/wallet.json"]
+          {{- else }}
           args: ["--credentials", "/app/credentials/.txline-credentials.json"]
+          {{- end }}
           volumeMounts:
             - name: data
               mountPath: /app/data
@@ -97,4 +104,12 @@ spec:
           {{- end }}
         - name: credentials
           secret:
+            {{- if .Values.devnetWalletSecret }}
+            secretName: {{ .Values.devnetWalletSecret | quote }}
+            items:
+              - key: wallet.json
+                path: wallet.json
+                mode: 0440
+            {{- else }}
             secretName: {{ .Values.credentials.existingSecret | default (printf "%s-credentials" (include "txline-server.fullname" .)) }}
+            {{- end }}

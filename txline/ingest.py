@@ -95,6 +95,7 @@ class UpstreamCredentials:
 
 class Ingester:
     def __init__(self, store: FeedStore, auth: UpstreamCredentials):
+        self.maintenance = None
         self.store = store
         self.auth = auth
         self.fixture_ids: frozenset[int] = frozenset()
@@ -233,6 +234,8 @@ class Ingester:
             ready.set()
         async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
             async with asyncio.TaskGroup() as tasks:
+                if self.maintenance:
+                    tasks.create_task(self.maintenance.run(self.auth))
                 tasks.create_task(self._refresh_loop(client, ready))
                 tasks.create_task(self._backfill_loop(client, ready))
                 tasks.create_task(self._feed_loop("odds", stream_odds, ready))
@@ -265,16 +268,30 @@ async def run_until_sigterm(ingester: Ingester) -> None:
               show_default=True)
 @click.option("--database", default=DEFAULT_DATABASE, type=click.Path(path_type=Path),
               envvar="TXLINE_DATABASE", show_default=True)
-def cli(credentials: Path, database: Path) -> None:
+@click.option("--devnet-wallet", envvar="TXLINE_DEVNET_WALLET",
+              type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="Enable automatic devnet renewal and free EPL bookings.")
+def cli(credentials: Path, database: Path, devnet_wallet: Path | None) -> None:
     """Ingest the TxLINE feeds into the dashboard database."""
     logging.basicConfig(level=logging.INFO)
-    creds = load_credentials(credentials)
+    maintenance = None
+    if devnet_wallet:
+        from txline.automation import DevnetMaintenance
+        from txline.network import DEVNET
+        if not DEVNET:
+            raise click.UsageError("Automatic signing requires TXLINE_NETWORK=devnet")
+        database.parent.mkdir(parents=True, exist_ok=True)
+        maintenance = DevnetMaintenance(devnet_wallet, database.parent)
+        creds = maintenance.current() or asyncio.run(maintenance.renew())
+    else:
+        creds = load_credentials(credentials)
     if creds is None:
         raise click.ClickException(
             f"No credentials at {credentials}. Run `txline-subscribe` first."
         )
     try:
-        ingester = Ingester(FeedStore(database), UpstreamCredentials(creds, credentials))
+        ingester = Ingester(FeedStore(database), UpstreamCredentials(creds, None if maintenance else credentials))
+        ingester.maintenance = maintenance
         asyncio.run(run_until_sigterm(ingester))
     except KeyboardInterrupt:
         pass

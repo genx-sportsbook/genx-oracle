@@ -10,6 +10,7 @@ Usage: scripts/run-local.sh
 Run the TxLINE ingester and dashboard together. Ctrl+C stops both.
 Optional environment variables:
   TXLINE_NETWORK      mainnet (default) or devnet (defaults to .devnet/ files)
+  TXLINE_DEVNET_WALLET  Optional devnet-only automatic signing keypair path
   TXLINE_DATABASE     Shared database path (default: ./txline.sqlite3)
   TXLINE_CREDENTIALS  Credentials path (default: ./.txline-credentials.json)
   TXLINE_HOST         Web bind address (default: 127.0.0.1)
@@ -38,7 +39,7 @@ if ! command -v -- "$python_bin" >/dev/null; then
     printf 'Python not found at %s. Create .venv and install the project first.\n' "$python_bin" >&2
     exit 1
 fi
-if [[ ! -r $credentials ]]; then
+if [[ -z ${TXLINE_DEVNET_WALLET:-} && ! -r $credentials ]]; then
     printf 'Credentials are missing or unreadable at %s. Run txline-subscribe first.\n' "$credentials" >&2
     exit 1
 fi
