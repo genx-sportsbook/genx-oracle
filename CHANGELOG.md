@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## [1.4.4] - 2027-01-01
+
+- Make fixture tiles transparent and add a Website link to the Genx Sportsbook homepage.
+
 ## [1.4.3] - 2027-01-01
 
 - Refresh the live odds dashboard with Genx branding, a charcoal and red palette, and locally hosted typography.

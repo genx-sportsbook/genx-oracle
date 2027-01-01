@@ -68,6 +68,18 @@ body {
   overflow-wrap: anywhere;
 }
 
+.website-link {
+  margin-left: auto;
+  padding-block: 10px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration-color: var(--brand);
+  text-underline-offset: 4px;
+}
+
+.website-link:hover { color: var(--brand); }
+
 .title img {
   width: 1.15em;
   margin-right: 0.25em;
@@ -198,7 +210,7 @@ body {
   padding: clamp(14px, 2vw, 22px);
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: var(--card-bg);
+  background: transparent;
 }
 
 .fixture-card-priced {
