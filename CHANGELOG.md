@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## [1.4.3] - 2027-01-01
+
+- Refresh the live odds dashboard with Genx branding, a charcoal and red palette, and locally hosted typography.
+
 ## [1.4.2] - 2026-12-31
 
 - Remove the delayed-feed label from the dashboard footer.

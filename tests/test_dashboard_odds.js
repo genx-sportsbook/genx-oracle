@@ -115,10 +115,10 @@ test('sorts priced fixtures before fixtures waiting for odds, then by kickoff', 
     assert.doesNotMatch(fixtureCards.innerHTML, /1st Half|2nd Half/)
     assert.equal((fixtureCards.innerHTML.match(/class="market-trend"/g) || []).length, 1)
     assert.match(fixtureCards.innerHTML, /fixture-title-row[\s\S]*Team 6 vs Visitors<\/h3>\s*<div class="fixture-trend">\s*<canvas class="market-trend"[^>]*[\s\S]*data-fixture-id="6"/)
-    assert.match(fixtureCards.innerHTML, /odds-chart-legend[\s\S]*#38bdf8[^>]*><\/span>Home[\s\S]*#a5a6f6[^>]*><\/span>Draw[\s\S]*#2dd4bf[^>]*><\/span>Away/)
+    assert.match(fixtureCards.innerHTML, /odds-chart-legend[\s\S]*#ff6855[^>]*><\/span>Home[\s\S]*#f7f4ec[^>]*><\/span>Draw[\s\S]*#2dd4bf[^>]*><\/span>Away/)
     fixturesCache.get(6).Participant1IsHome = false
     render()
-    assert.match(fixtureCards.innerHTML, /odds-chart-legend[\s\S]*#38bdf8[^>]*><\/span>Away[\s\S]*#2dd4bf[^>]*><\/span>Home/)
+    assert.match(fixtureCards.innerHTML, /odds-chart-legend[\s\S]*#ff6855[^>]*><\/span>Away[\s\S]*#2dd4bf[^>]*><\/span>Home/)
 
     fixtures.get(6).expanded = true
     render()

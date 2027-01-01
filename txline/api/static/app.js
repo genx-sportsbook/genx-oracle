@@ -552,7 +552,7 @@ function pushHistory(key, d) {
 }
 
 const MARKET_TREND_UPDATES = 12
-const ODDS_SERIES_COLORS = ['#38bdf8', '#a5a6f6', '#2dd4bf', '#fbbf24', '#fb7185']
+const ODDS_SERIES_COLORS = ['#ff6855', '#f7f4ec', '#2dd4bf', '#fbbf24', '#fb7185']
 
 function historyPriceSeries(entries, fixtureId) {
   const selections = new Map()
@@ -615,7 +615,7 @@ function drawOddsChart(canvas, series, entryCount, compact = false) {
 
   ctx.font = '24px system-ui'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#a7b3c5'
+  ctx.fillStyle = '#c3c4c7'
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)'
   ctx.lineWidth = 1
   const gridDivisions = compact ? 2 : 4

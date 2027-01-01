@@ -139,7 +139,7 @@ docker run --rm -p 8000:8000 -v txline-data:/app/data txline-server
 
 ### Devnet deployment with automatic renewal and booking
 
-Use chart and image 1.4.2. Set NS to the workload namespace, RELEASE to
+Use chart and image 1.4.3. Set NS to the workload namespace, RELEASE to
 the Helm release and VALUES_FILE to the existing deployment values file.
 Preserve ingress, TLS and storage settings. For GitOps, apply the same
 overrides in the deployment repository.
@@ -175,7 +175,7 @@ after verifying the context and namespace.
 
 ```bash
 helm upgrade --install "$RELEASE" ./helm/txline-server -n "$NS" \
-  --kube-ca-file "$CA" -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.4.2 \
+  --kube-ca-file "$CA" -f "$VALUES_FILE" --set network=devnet --set-string image.tag=1.4.3 \
   --set devnetWalletSecret=txline-devnet-wallet --wait
 ```
 

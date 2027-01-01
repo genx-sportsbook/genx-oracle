@@ -1,21 +1,27 @@
+@font-face {
+  font-family: Anton;
+  src: url(anton.ttf);
+  font-display: swap;
+}
+
 :root {
-  --bg: #0a0e14;
-  --panel-bg: #10151f;
-  --border: #232b3a;
-  --text: #e4ecf7;
-  --text-muted: #86a0c4;
-  --market-color: #7dd3fc;
-  --accent-cyan: #38bdf8;
-  --accent-violet: #a5a6f6;
+  color-scheme: dark;
+  --bg: #101113;
+  --panel-bg: #191a1d;
+  --border: #44454a;
+  --text: #f7f4ec;
+  --text-muted: #c3c4c7;
+  --market-color: #f7f4ec;
+  --brand: #ff6855;
   --accent-teal: #2dd4bf;
   --accent-amber: #fbbf24;
   --accent-purple: #a855f7;
-  --accent-blue: #3b82f6;
+  --accent-blue: #91baff;
   --accent-grey: #6b7280;
   --tick-up: #34d399;
   --tick-down: #fb7185;
-  --odds-accent: #bbed83;
-  --card-bg: #141b26;
+  --odds-accent: var(--brand);
+  --card-bg: #202125;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -27,10 +33,9 @@ body {
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
-  font-family: 'Roboto', -apple-system, Helvetica, Arial, sans-serif;
+  font-family: Arial, Helvetica, sans-serif;
   font-size: 17px;
-  /* Roboto isn't monospace, but it does support tabular figures — keep
-     digits evenly spaced so prices/times don't jitter as they change. */
+  /* Keep prices aligned during updates. */
   font-variant-numeric: tabular-nums;
 }
 
@@ -56,20 +61,31 @@ body {
 
 .dashboard-header h1 {
   min-width: 0;
-  font-family: 'Black Ops One', 'Roboto', sans-serif;
-  font-size: clamp(22px, 8.5vw, 64px);
+  font-family: Anton, Impact, sans-serif;
+  font-size: clamp(22px, 7.5vw, 48px);
   font-weight: 400;
-  line-height: 1;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
+.title img {
+  width: 1.15em;
+  margin-right: 0.25em;
+  vertical-align: baseline;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+
 .title {
-  color: #00f5ff;
+  color: var(--text);
   text-decoration: none;
 }
 
 .title-accent {
-  color: #ff006e;
+  color: var(--brand);
 }
 
 .dashboard-status {
@@ -100,7 +116,7 @@ body {
 
 .powered-by:hover,
 .powered-by:focus-visible {
-  color: var(--accent-cyan);
+  color: var(--brand);
   text-decoration: underline;
 }
 
@@ -121,8 +137,8 @@ body {
 
 .fixture-search:hover,
 .fixture-search:focus-visible {
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+  border-color: var(--brand);
+  box-shadow: 0 0 8px rgba(255, 104, 85, 0.35);
   outline: none;
 }
 
@@ -140,8 +156,8 @@ body {
 }
 
 .dot.live {
-  background: var(--accent-cyan);
-  box-shadow: 0 0 6px var(--accent-cyan);
+  background: var(--tick-up);
+  box-shadow: 0 0 6px var(--tick-up);
 }
 
 .dot.reconnecting {
@@ -186,7 +202,7 @@ body {
 }
 
 .fixture-card-priced {
-  border-top-color: var(--odds-accent);
+  border-top: 3px solid var(--brand);
 }
 
 .fixture-card-header,
@@ -235,8 +251,8 @@ body {
 
 .show-more-fixtures:hover,
 .show-more-fixtures:focus-visible {
-  border-color: var(--accent-cyan);
-  color: var(--accent-cyan);
+  border-color: var(--brand);
+  color: var(--brand);
 }
 
 .fixture-empty {
@@ -253,8 +269,8 @@ body {
   margin-right: 6px;
   margin-bottom: 1px;
   border-radius: 50%;
-  background: var(--accent-cyan);
-  box-shadow: 0 0 6px var(--accent-cyan);
+  background: var(--brand);
+  box-shadow: 0 0 6px var(--brand);
 }
 
 .fix-sub {
@@ -288,17 +304,17 @@ body {
 }
 
 .state-badge.state-live {
-  color: var(--accent-cyan);
-  border-color: rgba(56, 189, 248, 0.5);
-  background: rgba(56, 189, 248, 0.12);
+  color: var(--brand);
+  border-color: rgba(255, 104, 85, 0.5);
+  background: rgba(255, 104, 85, 0.12);
 }
 
 .state-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent-cyan);
-  box-shadow: 0 0 6px var(--accent-cyan);
+  background: var(--brand);
+  box-shadow: 0 0 6px var(--brand);
   animation: state-pulse 1.4s ease-in-out infinite;
 }
 
@@ -415,13 +431,13 @@ body {
 .fix-event-entry.evt-yellow { --event-accent: var(--accent-amber); }
 .fix-event-entry.evt-red { --event-accent: var(--tick-down); }
 .fix-event-entry.evt-corner { --event-accent: var(--accent-blue); }
-.fix-event-entry.evt-var { --event-accent: var(--accent-violet); }
+.fix-event-entry.evt-var { --event-accent: var(--text); }
 .fix-event-entry.evt-penalty { --event-accent: var(--accent-purple); }
 .fix-event-entry.evt-shot,
 .fix-event-entry.evt-freekick,
 .fix-event-entry.evt-throwin { --event-accent: var(--accent-teal); }
 .fix-event-entry.evt-sub,
-.fix-event-entry.evt-kickoff { --event-accent: var(--accent-cyan); }
+.fix-event-entry.evt-kickoff { --event-accent: var(--brand); }
 
 /* --- Card odds and actions --- */
 
@@ -455,7 +471,7 @@ body {
   padding: 8px min(2vw, 12px);
   border-radius: 9px;
   border-color: var(--border);
-  background: #0d131d;
+  background: #141416;
   color: var(--odds-accent);
 }
 
@@ -503,7 +519,7 @@ body {
   padding: 3px 0;
   border: 0;
   background: transparent;
-  color: var(--accent-cyan);
+  color: var(--brand);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -564,8 +580,8 @@ body {
   color: inherit;
 }
 
-.chip-0 { --chip-color: var(--accent-cyan);   --chip-border: rgba(56, 189, 248, 0.5);  --chip-bg: rgba(56, 189, 248, 0.12); }
-.chip-1 { --chip-color: var(--accent-violet); --chip-border: rgba(165, 166, 246, 0.5); --chip-bg: rgba(165, 166, 246, 0.12); }
+.chip-0 { --chip-color: var(--brand);   --chip-border: rgba(255, 104, 85, 0.5);  --chip-bg: rgba(255, 104, 85, 0.12); }
+.chip-1 { --chip-color: var(--text); --chip-border: rgba(247, 244, 236, 0.5); --chip-bg: rgba(247, 244, 236, 0.12); }
 .chip-2 { --chip-color: var(--accent-teal);   --chip-border: rgba(45, 212, 191, 0.5);  --chip-bg: rgba(45, 212, 191, 0.12); }
 
 .chip.chip-up {
@@ -621,7 +637,7 @@ body {
 }
 
 .history-title-fixture {
-  color: var(--accent-cyan);
+  color: var(--brand);
   font-weight: bold;
   font-size: 16px;
 }
@@ -805,7 +821,7 @@ body {
 }
 
 .odds-history-card-latest {
-  border-top-color: var(--odds-accent);
+  border-top: 3px solid var(--brand);
 }
 
 .odds-history-card-header {
